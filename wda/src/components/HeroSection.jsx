@@ -30,8 +30,8 @@ export default function HeroSection({
             </h1>
             <p className="lead gt-hero-subtitle mb-4">
               Search any city in India to discover local attractions, view seasonal weather guides,
-              locate transit hubs &amp; bus stops, track trip fatigue, and compare live hotel rates via
-              Amadeus, LiteAPI, and Google Hotels.
+              locate transit hubs &amp; bus stops, track trip fatigue, and compare live hotel room rates
+              across verified stays.
             </p>
 
             <form

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 215 52" width="215" height="52" role="img" aria-label="GoTrip Travel and Adventure Logo">
+  <defs>
+    <linearGradient id="gtCompassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+    <linearGradient id="gtSwooshGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EC4899" />
+      <stop offset="55%" stop-color="#F43F5E" />
+      <stop offset="100%" stop-color="#FB923C" />
+    </linearGradient>
+    <linearGradient id="gtPlaneGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F43F5E" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+
+  <circle cx="25" cy="27" r="17.5" fill="none" stroke="url(#gtCompassGrad)" stroke-width="3.6" />
+  <line x1="25" y1="9.5" x2="25" y2="14" stroke="#99F6E4" stroke-width="2" stroke-linecap="round" />
+  <line x1="25" y1="40" x2="25" y2="44.5" stroke="#99F6E4" stroke-width="2" stroke-linecap="round" />
+  <line x1="7.5" y1="27" x2="12" y2="27" stroke="#99F6E4" stroke-width="2" stroke-linecap="round" />
+  <line x1="38" y1="27" x2="42.5" y2="27" stroke="#99F6E4" stroke-width="2" stroke-linecap="round" />
+
+  <polygon points="25,13 28.6,23.4 39,27 28.6,30.6 25,41 21.4,30.6 11,27 21.4,23.4" fill="url(#gtCompassGrad)" />
+  <polygon points="25,13 28.6,23.4 25,27" fill="#0F766E" opacity="0.45" />
+  <polygon points="25,41 21.4,30.6 25,27" fill="#0F766E" opacity="0.45" />
+
+  <path d="M 4 33 C 9 43 34 45 45 24 C 46.8 20.5 47 16.5 46 13.5" fill="none" stroke="url(#gtSwooshGrad)" stroke-width="3.2" stroke-linecap="round" />
+
+  <g transform="translate(46, 9) rotate(-32)">
+    <path d="M 8 0 L 2 -2.2 L -1.5 -7.5 L -3.5 -7.5 L -1.5 -1.8 L -6 -1.4 L -7.8 -3.6 L -9.2 -3.6 L -8 0 L -9.2 3.6 L -7.8 3.6 L -6 1.4 L -1.5 1.8 L -3.5 7.5 L -1.5 7.5 L 2 2.2 Z" fill="url(#gtPlaneGrad)" />
+  </g>
+
+  <text x="58" y="30" font-family="Segoe UI, system-ui, -apple-system, Roboto, sans-serif" font-size="27" font-weight="800" letter-spacing="-0.4">
+    <tspan fill="#FFFFFF">Go</tspan><tspan fill="#2DD4BF">Trip</tspan>
+  </text>
+  <text x="59" y="44" font-family="Segoe UI, system-ui, -apple-system, Roboto, sans-serif" font-size="8.2" font-weight="700" letter-spacing="1.6" fill="#CCFBF1">TRAVEL &amp; ADVENTURE</text>
+</svg>

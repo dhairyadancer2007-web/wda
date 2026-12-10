@@ -6,9 +6,7 @@ export default function Navbar({
   wishlistCount,
   onOpenWishlist,
   onGoHome,
-  onOpenSection,
-  apiKeyCount = 0,
-  onOpenApiConfig
+  onOpenSection
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
 
@@ -36,27 +34,14 @@ export default function Navbar({
             onGoHome();
           }}
         >
-          <span className="gt-logo-wrap">
-            <img src="/images/gotrip-logo.jpg" alt="GoTrip Travel & Adventure Logo" className="gt-logo-img" />
-          </span>
+          <img
+            src="/images/gotrip-logo.svg"
+            alt="GoTrip Travel & Adventure Logo"
+            className="gt-logo-img"
+          />
         </a>
 
         <div className="d-flex align-items-center gap-2 order-lg-3">
-          {onOpenApiConfig && (
-            <button
-              type="button"
-              className="btn btn-sm rounded-pill d-flex align-items-center gap-1 gt-nav-pill-btn"
-              onClick={onOpenApiConfig}
-              aria-label="Open Hotel API Configuration"
-              data-testid="navbar-api-config-btn"
-            >
-              <span>API Keys</span>
-              {apiKeyCount > 0 && (
-                <span className="badge rounded-pill text-bg-success">{apiKeyCount}</span>
-              )}
-            </button>
-          )}
-
           <button
             type="button"
             className="btn btn-sm rounded-pill d-flex align-items-center gap-1 gt-nav-pill-btn"

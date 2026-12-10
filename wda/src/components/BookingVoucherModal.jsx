@@ -174,7 +174,7 @@ export default function BookingVoucherModal({
                   rel="noopener noreferrer"
                   className="btn btn-sm gt-btn-primary me-auto"
                 >
-                  Open LiteAPI Checkout ↗
+                  Continue to Checkout ↗
                 </a>
               ) : (
                 hotel.googleHotelsUrl && (
@@ -184,7 +184,7 @@ export default function BookingVoucherModal({
                     rel="noopener noreferrer"
                     className="btn btn-sm btn-outline-primary me-auto"
                   >
-                    Live Google Hotels Page ↗
+                    View Partner Rates ↗
                   </a>
                 )
               )}

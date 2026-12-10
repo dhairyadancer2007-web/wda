@@ -32,8 +32,7 @@ export default function HotelComparator({
   knownCities = [],
   activeCity = "",
   onCityChange,
-  apiConfig = {},
-  onOpenApiConfig
+  apiConfig = {}
 }) {
   const [cityInput, setCityInput] = useState(activeCity || "Jaipur");
   const [checkIn, setCheckIn] = useState(() => formatIsoOffsetDays(7));
@@ -43,7 +42,6 @@ export default function HotelComparator({
   const [minRating, setMinRating] = useState(0);
 
   const [liveHotels, setLiveHotels] = useState([]);
-  const [providerSource, setProviderSource] = useState("Loading live hotel rates...");
   const [resolvedLocation, setResolvedLocation] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -77,7 +75,6 @@ export default function HotelComparator({
         .then((result) => {
           if (controller.signal.aborted) return;
           setLiveHotels(result.hotels || []);
-          setProviderSource(result.source || "Google Hotels Live");
           setResolvedLocation(result.location || null);
           setIsLoading(false);
         })
@@ -143,25 +140,15 @@ export default function HotelComparator({
       <div className="container">
         <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
           <div>
-            <span className="gt-section-kicker">Verified Live Hotel Rates &amp; Instant Checkout</span>
+            <span className="gt-section-kicker">Verified Hotel Rates &amp; Booking</span>
             <h2 className="fw-bold mb-1">
-              {queryCity ? `Live Hotels in ${resolvedLocation?.cityName || queryCity}` : "Live Hotel Booking Deals"}
+              {queryCity ? `Hotels in ${resolvedLocation?.cityName || queryCity}` : "Explore Verified Stays"}
             </h2>
             <p className="text-secondary mb-0">
-              Connected to Amadeus Live Hotel Offers, LiteAPI Instant Book, and Google Hotels Live for exact INR room pricing.
+              Compare live room rates and instant booking options across verified stays.
             </p>
           </div>
           <div className="d-flex flex-wrap align-items-center gap-2">
-            {onOpenApiConfig && (
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-primary rounded-pill"
-                onClick={onOpenApiConfig}
-                data-testid="open-hotel-api-config"
-              >
-                Configure Live Hotel APIs
-              </button>
-            )}
             <span className="badge rounded-pill text-bg-primary px-3 py-2" data-testid="hotel-count-badge">
               {displayedHotels.length} Propert{displayedHotels.length === 1 ? "y" : "ies"}
             </span>
@@ -258,20 +245,7 @@ export default function HotelComparator({
               </select>
             </div>
 
-            <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1 border-top">
-              <div className="small text-secondary" data-testid="hotel-provider-status">
-                {isLoading ? (
-                  <span>Fetching live inventory &amp; INR rates for {queryCity}...</span>
-                ) : (
-                  <span>
-                    Provider: <strong>{providerSource}</strong>
-                    {resolvedLocation
-                      ? ` • ${resolvedLocation.lat.toFixed(2)}°N, ${resolvedLocation.lng.toFixed(2)}°E`
-                      : ""}
-                  </span>
-                )}
-              </div>
-
+            <div className="col-12 d-flex flex-wrap justify-content-end align-items-center gap-2 pt-2 border-top">
               <div className="d-flex flex-wrap gap-1 align-items-center">
                 {[
                   { label: "All Ratings", value: 0 },
@@ -325,7 +299,7 @@ export default function HotelComparator({
                 rel="noopener noreferrer"
                 className="btn btn-sm btn-outline-primary"
               >
-                Search {queryCity} on Google Hotels Live ↗
+                Search Stays in {queryCity} ↗
               </a>
             </div>
           </div>
@@ -470,7 +444,7 @@ export default function HotelComparator({
                                 rel="noopener noreferrer"
                                 className="btn btn-sm btn-outline-secondary w-100"
                               >
-                                Compare on Google Hotels Live ↗
+                                View Partner Rates ↗
                               </a>
                             )}
                           </>

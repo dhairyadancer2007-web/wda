@@ -305,7 +305,7 @@ export async function fetchAmadeusHotels({
           freeCancel ? "Free Cancellation" : "Live Rate"
         ],
         providerType: "amadeus",
-        providerBadge: "Live Amadeus Rate",
+        providerBadge: "Verified Rate",
         offerId: offer.id || `AMD-${h.hotelId || idx}`,
         roomCategory: `${roomLabel} • ${freeCancel ? "Free Cancellation" : "Standard Policy"}`,
         freeCancellation: freeCancel,
@@ -467,7 +467,7 @@ export async function fetchLiteApiHotels({
           "Verified Property"
         ],
         providerType: "liteapi",
-        providerBadge: "LiteAPI Instant Book",
+        providerBadge: "Instant Booking",
         offerId,
         roomCategory: `${roomName} • ${freeCancel ? "Free Cancellation" : "Non-Refundable"}`,
         freeCancellation: freeCancel,
@@ -572,9 +572,9 @@ async function fetchRealDirectoryHotels({ lat, lng, cityName, checkIn, checkOut,
             rating,
             reviewCount: Number(p.userRatingCount || 120),
             image: realPhotoUrl,
-            amenities: ["Google Verified Property", freeCancel ? "Free Cancellation" : "Standard Policy"],
+            amenities: ["Verified Stay", freeCancel ? "Free Cancellation" : "Standard Policy"],
             providerType: "google_hotels",
-            providerBadge: "Google Hotels Live",
+            providerBadge: "Verified Stay",
             offerId: `GP-${String(p.id || seed).slice(-8)}`,
             roomCategory: `${idx % 2 === 0 ? "Deluxe Double Room" : "Executive Room"} • ${
               freeCancel ? "Free Cancellation" : "Live Partner Rates"
@@ -629,9 +629,9 @@ async function fetchRealDirectoryHotels({ lat, lng, cityName, checkIn, checkOut,
             rating: Number((4.0 + ((seed % 9) * 0.1)).toFixed(1)),
             reviewCount: 210 + (seed % 840),
             image: getHotelArchitecturePhoto(collected.length),
-            amenities: ["Geoapify Verified", freeCancel ? "Free Cancellation" : "Flexible Check-in"],
+            amenities: ["Verified Stay", freeCancel ? "Free Cancellation" : "Flexible Check-in"],
             providerType: "google_hotels",
-            providerBadge: "Google Hotels Live",
+            providerBadge: "Verified Stay",
             offerId: `GHL-${seed}`,
             roomCategory: `${idx % 2 === 0 ? "Deluxe Double Room" : "Superior Queen Room"} • ${
               freeCancel ? "Free Cancellation" : "Standard Policy"
@@ -699,10 +699,10 @@ async function fetchRealDirectoryHotels({ lat, lng, cityName, checkIn, checkOut,
             amenities: [
               el.tags.tourism === "resort" ? "Resort Property" : "City Hotel",
               freeCancel ? "Free Cancellation" : "Pay at Hotel",
-              "OpenStreetMap Verified"
+              "Verified Location"
             ],
             providerType: "google_hotels",
-            providerBadge: "Google Hotels Live",
+            providerBadge: "Verified Stay",
             offerId: `GHL-${el.id}`,
             roomCategory: `${added % 2 === 0 ? "Deluxe Double Room" : "Premium Suite"} • ${
               freeCancel ? "Free Cancellation" : "Standard Rate"

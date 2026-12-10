@@ -175,7 +175,7 @@ export function generateHotelsForCity(cityQuery, curatedHotels = [], stayOptions
       reviewCount: h.reviewCount || 240 + (hash % 980),
       amenities: h.amenities || ["Free Breakfast", "Free Wi-Fi", "24/7 Support"],
       providerType: h.providerType || "google_hotels",
-      providerBadge: h.providerBadge || "Google Hotels Live",
+      providerBadge: h.providerBadge || "Verified Stay",
       offerId: h.offerId || `GHL-${10000 + (hash % 89999)}`,
       roomCategory:
         h.roomCategory ||

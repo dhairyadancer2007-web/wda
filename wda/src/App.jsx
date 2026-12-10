@@ -16,13 +16,7 @@ import CommuteAndScamGuard from "./components/CommuteAndScamGuard";
 import ItineraryPlanner from "./components/ItineraryPlanner";
 import HotelComparator from "./components/HotelComparator";
 import WalletAndSosPass from "./components/WalletAndSosPass";
-import ApiConfigModal from "./components/ApiConfigModal";
-import {
-  clearApiConfig,
-  getActiveProviderCount,
-  getApiConfig,
-  saveApiConfig
-} from "./services/api-service";
+import { getApiConfig } from "./services/api-service";
 
 const WISHLIST_STORAGE_KEY = "gotrip_wishlist_v2";
 const ITINERARY_STORAGE_KEY = "gotrip_itinerary_v2";
@@ -68,8 +62,7 @@ export default function App() {
   const [activeDay, setActiveDay] = useState(1);
   const [itinerary, setItinerary] = useState(() => readStoredList(ITINERARY_STORAGE_KEY));
   const [landmarkImages, setLandmarkImages] = useState({});
-  const [apiConfig, setApiConfig] = useState(() => getApiConfig());
-  const [isApiModalOpen, setIsApiModalOpen] = useState(false);
+  const [apiConfig] = useState(() => getApiConfig());
   const [toastMsg, setToastMsg] = useState("");
 
   useEffect(() => {
@@ -248,18 +241,6 @@ export default function App() {
     });
   };
 
-  const handleSaveApiConfig = (nextCfg) => {
-    const saved = saveApiConfig(nextCfg);
-    setApiConfig(saved);
-    setToastMsg("Hotel API configuration updated for this session");
-  };
-
-  const handleClearApiConfig = () => {
-    const cleared = clearApiConfig();
-    setApiConfig(cleared);
-    setToastMsg("API keys cleared; using live OpenStreetMap + Google Hotels directory");
-  };
-
   return (
     <div className="min-vh-100 d-flex flex-column">
       <Navbar
@@ -269,16 +250,6 @@ export default function App() {
         onOpenWishlist={() => setIsWishlistOpen(true)}
         onGoHome={handleGoHome}
         onOpenSection={openSection}
-        apiKeyCount={getActiveProviderCount(apiConfig)}
-        onOpenApiConfig={() => setIsApiModalOpen(true)}
-      />
-
-      <ApiConfigModal
-        isOpen={isApiModalOpen}
-        config={apiConfig}
-        onSave={handleSaveApiConfig}
-        onClear={handleClearApiConfig}
-        onClose={() => setIsApiModalOpen(false)}
       />
 
       <WishlistOffcanvas
@@ -403,7 +374,6 @@ export default function App() {
               activeCity={hotelCityFilter}
               onCityChange={setHotelCityFilter}
               apiConfig={apiConfig}
-              onOpenApiConfig={() => setIsApiModalOpen(true)}
             />
 
             <WalletAndSosPass selectedCity={selectedCity} />
@@ -411,22 +381,21 @@ export default function App() {
         )}
       </main>
 
-      <footer className="gt-footer py-4">
-        <div className="container d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <footer className="gt-footer py-3">
+        <div className="container d-flex align-items-center">
           <div className="d-flex align-items-center gap-3">
-            <span className="gt-logo-wrap">
-              <img src="/images/gotrip-logo.jpg" alt="GoTrip Logo" style={{ height: "28px" }} />
-            </span>
+            <img
+              src="/images/gotrip-logo.svg"
+              alt="GoTrip Logo"
+              className="gt-logo-img"
+              style={{ height: "34px" }}
+            />
             <div>
               <div className="fw-bold">GoTrip (by Smart Travel)</div>
               <small className="text-white-50">
-                Web Design &amp; Application Development - I • India Smart Travel Workspace
+                Your gateway to Smarter Journey
               </small>
             </div>
-          </div>
-          <div className="d-flex flex-wrap gap-3 small text-white-50">
-            <span>HTML5 &bull; CSS3 &bull; Bootstrap 5 &bull; ES6+ React</span>
-            <span>Static Local JS Dataset &bull; External Links via OpenStreetMap</span>
           </div>
         </div>
       </footer>
