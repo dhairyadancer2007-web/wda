@@ -44,7 +44,7 @@ export default function WalletAndSosPass({ selectedCity }) {
                     </a>
                   </div>
                   <div className="col-12 col-sm-4">
-                    <a href="tel:1363" className="btn btn-outline-danger w-100 py-2">
+                    <a href="tel:1363" className="btn btn-danger w-100 py-2">
                       <div className="fs-4 fw-bold">1363</div>
                       <small>Tourist Aid</small>
                     </a>
