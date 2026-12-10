@@ -1,5 +1,9 @@
 import React from "react";
-import { getCachedLandmarkImage, getCleanLandmarkFallback } from "../utils/landmarkImages";
+import {
+  getCachedLandmarkImage,
+  getCleanLandmarkFallback,
+  getLandmarkFallbackUrl
+} from "../utils/landmarkImages";
 
 export default function WishlistOffcanvas({
   isOpen,
@@ -33,9 +37,10 @@ export default function WishlistOffcanvas({
             </div>
           ) : (
             wishlist.map((place) => {
-              const fallbackImg = getCleanLandmarkFallback(place);
+              const svgFallback = getCleanLandmarkFallback(place);
+              const photoFallback = getLandmarkFallbackUrl(place);
               const thumbSrc =
-                landmarkImages[place.id] || getCachedLandmarkImage(place.id) || fallbackImg;
+                landmarkImages[place.id] || getCachedLandmarkImage(place.id) || photoFallback;
               return (
               <div key={place.id} className="card gt-surface-card p-2">
                 <div className="d-flex gap-2 align-items-center">
@@ -47,9 +52,13 @@ export default function WishlistOffcanvas({
                     className="rounded object-fit-cover flex-shrink-0"
                     loading="lazy"
                     onError={(e) => {
-                      if (!e.currentTarget.dataset.fallbackApplied) {
-                        e.currentTarget.dataset.fallbackApplied = "1";
-                        e.currentTarget.src = fallbackImg;
+                      const el = e.currentTarget;
+                      if (!el.dataset.photoFallbackApplied && photoFallback !== svgFallback && el.src !== photoFallback) {
+                        el.dataset.photoFallbackApplied = "1";
+                        el.src = photoFallback;
+                      } else if (!el.dataset.svgFallbackApplied) {
+                        el.dataset.svgFallbackApplied = "1";
+                        el.src = svgFallback;
                       }
                     }}
                   />

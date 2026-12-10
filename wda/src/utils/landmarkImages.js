@@ -1,3 +1,5 @@
+import { getApiConfig } from "../services/api-service";
+
 const BAD_IMAGE_PATTERN =
   /(\.svg|\.pdf|\.tif|logo|icon|map|locator|flag|coat_of_arms|diagram|chart|emblem|portrait|station_icon|metro_line)/i;
 
@@ -130,11 +132,8 @@ async function fetchWikipediaPageImage(query, placeName, signal) {
     (a, b) => scoreTitleMatch(b.title, placeName) - scoreTitleMatch(a.title, placeName)
   );
   const chosen = ranked[0];
-  if (scoreTitleMatch(chosen.title, placeName) < 0 && pages.length > 1) {
-    const cleanFallbackPage = pages.find((p) => !NON_LANDMARK_TITLE_PATTERN.test(p.title));
-    if (cleanFallbackPage) {
-      return { status: 200, url: cleanFallbackPage.thumbnail.source };
-    }
+  if (scoreTitleMatch(chosen.title, placeName) <= 0) {
+    return { status: 200, url: null };
   }
 
   return { status: 200, url: chosen.thumbnail.source };
@@ -165,13 +164,68 @@ async function fetchWikimediaCommonsImage(query, signal) {
   return { status: 200, url: null };
 }
 
+export function getLandmarkFallbackUrl(place) {
+  return place?.image || getCleanLandmarkFallback(place);
+}
+
+async function fetchGooglePlaceImage(place, googlePlacesKey, signal) {
+  if (!googlePlacesKey) return { status: 0, url: null };
+
+  const textQuery = [place?.name, place?.city, "India"].filter(Boolean).join(", ");
+  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": googlePlacesKey,
+      "X-Goog-FieldMask": "places.displayName,places.photos"
+    },
+    body: JSON.stringify({ textQuery, maxResultCount: 1 }),
+    signal
+  });
+
+  if (!res.ok) {
+    return { status: res.status, url: null };
+  }
+
+  const data = await res.json();
+  const photoName = data?.places?.[0]?.photos?.[0]?.name;
+  if (!photoName) {
+    return { status: 200, url: null };
+  }
+
+  return {
+    status: 200,
+    url: `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=900&key=${encodeURIComponent(
+      googlePlacesKey
+    )}`
+  };
+}
+
+async function fetchUnsplashLandmarkImage(place, unsplashKey, signal) {
+  if (!unsplashKey) return { status: 0, url: null };
+
+  const query = [place?.name, place?.city, "India"].filter(Boolean).join(" ");
+  const url = `https://api.unsplash.com/search/photos?query=${encodeURIComponent(
+    query
+  )}&per_page=1&orientation=landscape&client_id=${encodeURIComponent(unsplashKey)}`;
+
+  const res = await fetch(url, { signal });
+  if (!res.ok) {
+    return { status: res.status, url: null };
+  }
+
+  const data = await res.json();
+  const img = data?.results?.[0]?.urls?.regular || data?.results?.[0]?.urls?.small || null;
+  return { status: 200, url: img };
+}
+
 export function getCachedLandmarkImage(placeId) {
   return resolvedUrlByPlaceId.get(placeId) || null;
 }
 
 export async function fetchLandmarkImage(place, signal) {
   const placeId = place?.id;
-  if (!placeId) return getCleanLandmarkFallback(place);
+  if (!placeId) return getLandmarkFallbackUrl(place);
 
   if (resolvedUrlByPlaceId.has(placeId)) {
     return resolvedUrlByPlaceId.get(placeId);
@@ -183,6 +237,7 @@ export async function fetchLandmarkImage(place, signal) {
 
   const job = runWithConcurrency(async () => {
     const queries = buildLandmarkSearchQueries(place);
+    const { googlePlacesKey, unsplashKey } = getApiConfig();
     let hitRateLimited = false;
 
     for (const q of queries) {
@@ -197,7 +252,33 @@ export async function fetchLandmarkImage(place, signal) {
           return wpResult.url;
         }
         if (wpResult.status === 429) hitRateLimited = true;
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+      }
+    }
 
+    if (googlePlacesKey) {
+      if (signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      try {
+        const gpResult = await fetchGooglePlaceImage(place, googlePlacesKey, signal);
+        if (gpResult.url) {
+          resolvedUrlByPlaceId.set(placeId, gpResult.url);
+          return gpResult.url;
+        }
+        if (gpResult.status === 429) hitRateLimited = true;
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+      }
+    }
+
+    for (const q of queries) {
+      if (signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+
+      try {
         const cmResult = await fetchWikimediaCommonsImage(q, signal);
         if (cmResult.url) {
           resolvedUrlByPlaceId.set(placeId, cmResult.url);
@@ -209,8 +290,24 @@ export async function fetchLandmarkImage(place, signal) {
       }
     }
 
-    const fallbackUrl = getCleanLandmarkFallback(place);
-    if (!hitRateLimited) {
+    if (unsplashKey) {
+      if (signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      try {
+        const usResult = await fetchUnsplashLandmarkImage(place, unsplashKey, signal);
+        if (usResult.url) {
+          resolvedUrlByPlaceId.set(placeId, usResult.url);
+          return usResult.url;
+        }
+        if (usResult.status === 429) hitRateLimited = true;
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+      }
+    }
+
+    const fallbackUrl = getLandmarkFallbackUrl(place);
+    if (!hitRateLimited && place?.image) {
       resolvedUrlByPlaceId.set(placeId, fallbackUrl);
     }
     return fallbackUrl;

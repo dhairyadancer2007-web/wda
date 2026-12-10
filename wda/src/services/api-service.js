@@ -30,6 +30,8 @@ export function getLiteApiBaseUrl() {
 }
 
 const PRECONFIGURED_GOOGLE_PLACES_KEY = "AIzaSyD50GF9rwfRzSwdOo9bcVpEtZE33bU1iyY";
+const PRECONFIGURED_UNSPLASH_KEY = "Sh4i0G5pcNbJI2PHeMQtBeMxko7I3U-j1H-eCeVNQ9w";
+const PRECONFIGURED_GEOAPIFY_KEY = "c93b11685ab541d48d69496551f80cf2";
 
 const DEFAULT_API_CONFIG = {
   amadeusClientId: "",
@@ -37,7 +39,8 @@ const DEFAULT_API_CONFIG = {
   amadeusBearerToken: "",
   liteApiKey: "",
   googlePlacesKey: PRECONFIGURED_GOOGLE_PLACES_KEY,
-  geoapifyKey: ""
+  geoapifyKey: PRECONFIGURED_GEOAPIFY_KEY,
+  unsplashKey: PRECONFIGURED_UNSPLASH_KEY
 };
 
 let inMemoryApiConfig = { ...DEFAULT_API_CONFIG };
@@ -54,7 +57,8 @@ export function saveApiConfig(nextConfig) {
     amadeusBearerToken: String(nextConfig?.amadeusBearerToken || "").trim(),
     liteApiKey: String(nextConfig?.liteApiKey || "").trim(),
     googlePlacesKey: String(nextConfig?.googlePlacesKey || "").trim(),
-    geoapifyKey: String(nextConfig?.geoapifyKey || "").trim()
+    geoapifyKey: String(nextConfig?.geoapifyKey || "").trim(),
+    unsplashKey: String(nextConfig?.unsplashKey || "").trim()
   };
   cachedAmadeusToken = { token: "", expiresAt: 0, clientId: "" };
   return getApiConfig();
@@ -72,6 +76,7 @@ export function getActiveProviderCount(config = inMemoryApiConfig) {
   if (config.liteApiKey) count += 1;
   if (config.googlePlacesKey) count += 1;
   if (config.geoapifyKey) count += 1;
+  if (config.unsplashKey) count += 1;
   return count;
 }
 

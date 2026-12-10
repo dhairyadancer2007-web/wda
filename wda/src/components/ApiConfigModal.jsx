@@ -134,6 +134,20 @@ export default function ApiConfigModal({ isOpen, config, onSave, onClear, onClos
                     onChange={(e) => updateField("geoapifyKey", e.target.value)}
                   />
                 </div>
+
+                <div className="col-12 col-md-6">
+                  <label className="form-label fw-semibold small" htmlFor="unsplashKeyInput">
+                    Unsplash Access Key (Attraction Photos)
+                  </label>
+                  <input
+                    id="unsplashKeyInput"
+                    type="password"
+                    className="form-control form-control-sm"
+                    placeholder="Unsplash Client ID / Access Key"
+                    value={formState.unsplashKey || ""}
+                    onChange={(e) => updateField("unsplashKey", e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="modal-footer border-top">

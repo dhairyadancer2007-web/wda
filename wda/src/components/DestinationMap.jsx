@@ -1,14 +1,26 @@
 import React from "react";
+import {
+  getCachedLandmarkImage,
+  getCleanLandmarkFallback,
+  getLandmarkFallbackUrl
+} from "../utils/landmarkImages";
 
 export default function DestinationMap({
   filteredPlaces,
   selectedCity,
   onSelectCity,
-  onAddToItinerary
+  onAddToItinerary,
+  landmarkImages = {}
 }) {
   const activeOsmUrl = selectedCity
     ? `https://www.openstreetmap.org/?mlat=${selectedCity.lat}&mlon=${selectedCity.lng}#map=12/${selectedCity.lat}/${selectedCity.lng}`
     : "https://www.openstreetmap.org/#map=5/22.5937/78.9629";
+
+  const selectedSvgFallback = selectedCity ? getCleanLandmarkFallback(selectedCity) : "";
+  const selectedPhotoFallback = selectedCity ? getLandmarkFallbackUrl(selectedCity) : "";
+  const selectedImgSrc = selectedCity
+    ? landmarkImages[selectedCity.id] || getCachedLandmarkImage(selectedCity.id) || selectedPhotoFallback
+    : "";
 
   return (
     <div className="card gt-surface-card p-3 p-md-4 h-100">
@@ -37,6 +49,29 @@ export default function DestinationMap({
           style={{ backgroundColor: "var(--gt-surface-muted)" }}
           data-testid="selected-location-card"
         >
+          {selectedImgSrc && (
+            <img
+              src={selectedImgSrc}
+              alt={`${selectedCity.name} in ${selectedCity.city || selectedCity.region || "India"}`}
+              className="w-100 rounded mb-3 object-fit-cover"
+              style={{ height: "160px" }}
+              loading="lazy"
+              onError={(e) => {
+                const el = e.currentTarget;
+                if (
+                  !el.dataset.photoFallbackApplied &&
+                  selectedPhotoFallback !== selectedSvgFallback &&
+                  el.src !== selectedPhotoFallback
+                ) {
+                  el.dataset.photoFallbackApplied = "1";
+                  el.src = selectedPhotoFallback;
+                } else if (!el.dataset.svgFallbackApplied) {
+                  el.dataset.svgFallbackApplied = "1";
+                  el.src = selectedSvgFallback;
+                }
+              }}
+            />
+          )}
           <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
             <div>
               <span className="badge text-bg-primary me-2">{selectedCity.category}</span>

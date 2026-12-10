@@ -218,6 +218,19 @@ export default function App() {
     return () => controller.abort();
   }, [isWishlistOpen, wishlist]);
 
+  useEffect(() => {
+    if (!selectedCity?.id || landmarkImages[selectedCity.id]) return undefined;
+    const controller = new AbortController();
+    fetchLandmarkImage(selectedCity, controller.signal)
+      .then((url) => {
+        if (!controller.signal.aborted && url) {
+          handleResolveLandmarkImage(selectedCity.id, url);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [selectedCity?.id]);
+
   const handleReorderItineraryItem = (instanceId, delta) => {
     setItinerary((prev) => {
       const dayIndices = [];
@@ -353,6 +366,7 @@ export default function App() {
                       selectedCity={selectedCity}
                       onSelectCity={handleSelectCitySync}
                       onAddToItinerary={handleAddToItinerary}
+                      landmarkImages={landmarkImages}
                     />
                   </div>
                   <div className="col-12 col-lg-5">

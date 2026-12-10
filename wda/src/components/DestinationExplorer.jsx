@@ -2,10 +2,28 @@ import React, { useEffect, useState } from "react";
 import {
   fetchLandmarkImage,
   getCachedLandmarkImage,
-  getCleanLandmarkFallback
+  getCleanLandmarkFallback,
+  getLandmarkFallbackUrl
 } from "../utils/landmarkImages";
 
 const CATEGORIES = ["All", "Beach", "Heritage", "Adventure"];
+const PAGE_SIZE = 20;
+
+function getPageItems(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+  const items = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+      items.push("ellipsis");
+    }
+    items.push(sorted[i]);
+  }
+  return items;
+}
 
 function DestinationCard({
   place,
@@ -18,9 +36,10 @@ function DestinationCard({
   onAddToItinerary,
   onSelectCity
 }) {
-  const fallbackImg = getCleanLandmarkFallback(place);
+  const svgFallback = getCleanLandmarkFallback(place);
+  const photoFallback = getLandmarkFallbackUrl(place);
   const cachedImg = resolvedImage || getCachedLandmarkImage(place.id);
-  const imageSrc = cachedImg || fallbackImg;
+  const imageSrc = cachedImg || photoFallback;
   const locationLabel = place.state ? `${place.city}, ${place.state}` : place.region;
 
   useEffect(() => {
@@ -82,10 +101,15 @@ function DestinationCard({
             className="gt-card-img"
             loading="lazy"
             onError={(e) => {
-              if (!e.currentTarget.dataset.fallbackApplied) {
-                e.currentTarget.dataset.fallbackApplied = "1";
-                e.currentTarget.src = fallbackImg;
-                onResolveImage(place.id, fallbackImg);
+              const el = e.currentTarget;
+              if (!el.dataset.photoFallbackApplied && photoFallback !== svgFallback && el.src !== photoFallback) {
+                el.dataset.photoFallbackApplied = "1";
+                el.src = photoFallback;
+                onResolveImage(place.id, photoFallback);
+              } else if (!el.dataset.svgFallbackApplied) {
+                el.dataset.svgFallbackApplied = "1";
+                el.src = svgFallback;
+                onResolveImage(place.id, svgFallback);
               }
             }}
           />
@@ -197,6 +221,25 @@ export default function DestinationExplorer({
   onResolveImage = () => {}
 }) {
   const [cardDays, setCardDays] = useState({});
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchText, selectedCategory, maxBudget]);
+
+  const totalPages = Math.max(1, Math.ceil(places.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const endIndex = Math.min(startIndex + PAGE_SIZE, places.length);
+  const paginatedPlaces = places.slice(startIndex, endIndex);
+  const pageItems = getPageItems(safePage, totalPages);
+
+  const handlePageChange = (page) => {
+    const nextPage = Math.min(totalPages, Math.max(1, page));
+    if (nextPage === safePage) return;
+    setCurrentPage(nextPage);
+    document.getElementById("explore")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <section id="explore" className="gt-section">
@@ -212,7 +255,9 @@ export default function DestinationExplorer({
           </div>
           <div className="d-flex flex-wrap align-items-center gap-2">
             <span className="badge rounded-pill text-bg-primary px-3 py-2" data-testid="explorer-count">
-              {places.length} Attraction{places.length === 1 ? "" : "s"} Shown
+              {places.length > PAGE_SIZE
+                ? `Showing ${startIndex + 1}–${endIndex} of ${places.length} Attractions`
+                : `${places.length} Attraction${places.length === 1 ? "" : "s"} Shown`}
             </span>
             {searchText.trim() && (
               <button
@@ -302,24 +347,82 @@ export default function DestinationExplorer({
             </button>
           </div>
         ) : (
-          <div className="row g-4" data-testid="destination-cards-grid">
-            {places.map((place) => (
-              <DestinationCard
-                key={place.id}
-                place={place}
-                resolvedImage={landmarkImages[place.id]}
-                onResolveImage={onResolveImage}
-                isSaved={wishlistIds.includes(place.id)}
-                onToggleWishlist={onToggleWishlist}
-                customDay={cardDays[place.id] ?? activeDay}
-                onCustomDayChange={(id, val) =>
-                  setCardDays((prev) => ({ ...prev, [id]: val }))
-                }
-                onAddToItinerary={onAddToItinerary}
-                onSelectCity={onSelectCity}
-              />
-            ))}
-          </div>
+          <>
+            <div className="row g-4" data-testid="destination-cards-grid">
+              {paginatedPlaces.map((place) => (
+                <DestinationCard
+                  key={place.id}
+                  place={place}
+                  resolvedImage={landmarkImages[place.id]}
+                  onResolveImage={onResolveImage}
+                  isSaved={wishlistIds.includes(place.id)}
+                  onToggleWishlist={onToggleWishlist}
+                  customDay={cardDays[place.id] ?? activeDay}
+                  onCustomDayChange={(id, val) =>
+                    setCardDays((prev) => ({ ...prev, [id]: val }))
+                  }
+                  onAddToItinerary={onAddToItinerary}
+                  onSelectCity={onSelectCity}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <nav
+                className="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4 pt-3 border-top"
+                aria-label="Attractions pagination"
+                data-testid="explorer-pagination"
+              >
+                <span className="small text-secondary">
+                  Page <strong>{safePage}</strong> of <strong>{totalPages}</strong> &bull; Showing{" "}
+                  <strong>
+                    {startIndex + 1}–{endIndex}
+                  </strong>{" "}
+                  of <strong>{places.length}</strong> attractions
+                </span>
+
+                <div className="d-flex flex-wrap align-items-center gap-1">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                    disabled={safePage === 1}
+                    onClick={() => handlePageChange(safePage - 1)}
+                  >
+                    &larr; Prev
+                  </button>
+
+                  {pageItems.map((item, idx) =>
+                    item === "ellipsis" ? (
+                      <span key={`ellipsis-${idx}`} className="px-2 text-secondary small">
+                        &hellip;
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        className={`btn btn-sm rounded-pill px-3 ${
+                          safePage === item ? "gt-btn-primary" : "btn-outline-secondary"
+                        }`}
+                        aria-current={safePage === item ? "page" : undefined}
+                        onClick={() => handlePageChange(item)}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                    disabled={safePage === totalPages}
+                    onClick={() => handlePageChange(safePage + 1)}
+                  >
+                    Next &rarr;
+                  </button>
+                </div>
+              </nav>
+            )}
+          </>
         )}
       </div>
     </section>
