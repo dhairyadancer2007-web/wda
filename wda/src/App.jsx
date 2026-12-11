@@ -16,7 +16,7 @@ import CommuteAndScamGuard from "./components/CommuteAndScamGuard";
 import ItineraryPlanner from "./components/ItineraryPlanner";
 import HotelComparator from "./components/HotelComparator";
 import WalletAndSosPass from "./components/WalletAndSosPass";
-import { getApiConfig } from "./services/api-service";
+import { fetchCityAttractions, getApiConfig, searchLiveCities } from "./services/api-service";
 
 const WISHLIST_STORAGE_KEY = "gotrip_wishlist_v2";
 const ITINERARY_STORAGE_KEY = "gotrip_itinerary_v2";
@@ -61,7 +61,13 @@ export default function App() {
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [activeDay, setActiveDay] = useState(1);
   const [itinerary, setItinerary] = useState(() => readStoredList(ITINERARY_STORAGE_KEY));
+  const [tripDays, setTripDays] = useState(() => {
+    const stored = readStoredList(ITINERARY_STORAGE_KEY);
+    return stored.reduce((max, item) => Math.min(20, Math.max(max, Number(item.day) || 1)), 1);
+  });
   const [landmarkImages, setLandmarkImages] = useState({});
+  const [dynamicAttractions, setDynamicAttractions] = useState([]);
+  const [isLoadingAttractions, setIsLoadingAttractions] = useState(false);
   const [apiConfig] = useState(() => getApiConfig());
   const [toastMsg, setToastMsg] = useState("");
 
@@ -83,15 +89,62 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMsg]);
 
-  const filteredPlaces = filterAndSortDestinations(DESTINATIONS, {
+  const mergedDestinations = (() => {
+    if (dynamicAttractions.length === 0) return DESTINATIONS;
+    const seenKeys = new Set(
+      DESTINATIONS.map(
+        (item) => `${(item.name || "").toLowerCase().trim()}|${(item.city || "").toLowerCase().trim()}`
+      )
+    );
+    const extra = dynamicAttractions.filter((item) => {
+      const key = `${(item.name || "").toLowerCase().trim()}|${(item.city || "").toLowerCase().trim()}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+    return [...DESTINATIONS, ...extra];
+  })();
+
+  const filteredPlaces = filterAndSortDestinations(mergedDestinations, {
     searchText,
     category: selectedCategory,
     maxBudget
   });
 
   useEffect(() => {
+    const cityName = (selectedCity?.city || selectedCity?.name || "").trim();
+    const lat = Number(selectedCity?.lat);
+    const lng = Number(selectedCity?.lng);
+    if (!cityName || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setDynamicAttractions([]);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setIsLoadingAttractions(true);
+    fetchCityAttractions({
+      cityName,
+      stateName: selectedCity?.state || selectedCity?.region || "India",
+      lat,
+      lng,
+      signal: controller.signal
+    })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setDynamicAttractions(result?.attractions || []);
+        setIsLoadingAttractions(false);
+      })
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        setIsLoadingAttractions(false);
+      });
+
+    return () => controller.abort();
+  }, [selectedCity?.city, selectedCity?.name, selectedCity?.lat, selectedCity?.lng]);
+
+  useEffect(() => {
     const query = searchText.trim();
-    if (query.length < 2) return;
+    if (query.length < 2) return undefined;
 
     const matchedCity =
       findCityByQuery(CITIES, query) ||
@@ -100,7 +153,32 @@ export default function App() {
     if (matchedCity) {
       setSelectedCity(matchedCity);
       setHotelCityFilter(matchedCity.city);
+      return undefined;
     }
+
+    if (filteredPlaces.length > 0 || query.length < 3) return undefined;
+
+    const currentCityName = (selectedCity?.city || selectedCity?.name || "").toLowerCase();
+    if (currentCityName === query.toLowerCase()) return undefined;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      searchLiveCities(query, CITIES, controller.signal)
+        .then((matches) => {
+          if (controller.signal.aborted || !Array.isArray(matches) || matches.length === 0) return;
+          const best = matches[0];
+          const bestName = best.city || best.name || "";
+          if (!bestName) return;
+          setSelectedCity(best);
+          setHotelCityFilter(bestName);
+        })
+        .catch(() => {});
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchText]);
 
   const showcaseDestinations = ["jaipur", "manali", "south-goa"]
@@ -124,6 +202,23 @@ export default function App() {
       if (matchedCity) {
         setSelectedCity(matchedCity);
         setHotelCityFilter(matchedCity.city);
+      } else if (filteredPlaces.length === 0) {
+        setIsLoadingAttractions(true);
+        searchLiveCities(trimmed, CITIES)
+          .then((matches) => {
+            const best = matches?.[0];
+            if (!best) {
+              setIsLoadingAttractions(false);
+              return;
+            }
+            const bestName = best.city || best.name || "";
+            setSelectedCity(best);
+            if (bestName) {
+              setHotelCityFilter(bestName);
+              setSearchText(bestName);
+            }
+          })
+          .catch(() => setIsLoadingAttractions(false));
       }
     }
     openSection("explore");
@@ -139,6 +234,22 @@ export default function App() {
     if (place?.city || place?.name) {
       setHotelCityFilter(place.city || place.name);
     }
+  };
+
+  const handleSelectGlobalCity = (cityObj) => {
+    if (!cityObj) return;
+    const cityName = cityObj.city || cityObj.name || "";
+    setSelectedCity(cityObj);
+    if (cityName) {
+      setHotelCityFilter(cityName);
+      setSearchText(cityName);
+    }
+    setSelectedCategory("All");
+  };
+
+  const handleSelectHeroCity = (cityObj) => {
+    handleSelectGlobalCity(cityObj);
+    openSection("explore");
   };
 
   const handleSelectShowcaseCity = (cityObj) => {
@@ -181,6 +292,7 @@ export default function App() {
       fatiguePoints: place.fatiguePoints || 20
     };
     setItinerary((prev) => [...prev, entry]);
+    setTripDays((prev) => Math.max(prev, safeDay));
     setActiveDay(safeDay);
     setToastMsg(`Added ${place.name} to Day ${safeDay}`);
   };
@@ -292,8 +404,10 @@ export default function App() {
           searchText={searchText}
           onSearchChange={setSearchText}
           onExploreNow={handleHeroExploreNow}
+          onSelectHeroCity={handleSelectHeroCity}
           onOpenHotels={() => handleOpenHotelsForCity(selectedCity?.city || selectedCity?.name)}
           onOpenSection={openSection}
+          knownCities={CITIES}
           showcaseDestinations={showcaseDestinations}
           onSelectShowcase={handleSelectShowcaseCity}
         />
@@ -302,6 +416,7 @@ export default function App() {
           <>
             <DestinationExplorer
               places={filteredPlaces}
+              knownCities={CITIES}
               searchText={searchText}
               onSearchChange={setSearchText}
               selectedCategory={selectedCategory}
@@ -311,9 +426,10 @@ export default function App() {
               wishlistIds={wishlistIds}
               onToggleWishlist={handleToggleWishlist}
               onSelectCity={handleSelectCitySync}
+              onSelectGlobalCity={handleSelectGlobalCity}
               onAddToItinerary={handleAddToItinerary}
               onOpenHotelsForCity={handleOpenHotelsForCity}
-              onBackToHero={handleGoHome}
+              isLoadingAttractions={isLoadingAttractions}
               activeDay={activeDay}
               landmarkImages={landmarkImages}
               onResolveImage={handleResolveLandmarkImage}
@@ -333,18 +449,18 @@ export default function App() {
                 <div className="row g-4">
                   <div className="col-12 col-lg-7">
                     <DestinationMap
+                      allPlaces={mergedDestinations}
                       filteredPlaces={filteredPlaces}
                       selectedCity={selectedCity}
                       onSelectCity={handleSelectCitySync}
                       onAddToItinerary={handleAddToItinerary}
-                      landmarkImages={landmarkImages}
                     />
                   </div>
                   <div className="col-12 col-lg-5">
                     <SeasonalWeather
                       destinations={CITIES}
                       selectedCity={selectedCity}
-                      onSelectCity={handleSelectCitySync}
+                      onSelectCity={handleSelectGlobalCity}
                     />
                   </div>
                 </div>
@@ -354,13 +470,15 @@ export default function App() {
             <CommuteAndScamGuard
               destinations={CITIES}
               selectedCity={selectedCity}
-              onSelectCity={handleSelectCitySync}
+              onSelectCity={handleSelectGlobalCity}
             />
 
             <ItineraryPlanner
-              destinations={DESTINATIONS}
+              destinations={mergedDestinations}
               selectedCity={selectedCity}
               itinerary={itinerary}
+              tripDays={tripDays}
+              onTripDaysChange={setTripDays}
               activeDay={activeDay}
               onSelectDay={setActiveDay}
               onAddItem={handleAddToItinerary}
@@ -372,7 +490,9 @@ export default function App() {
               hotels={HOTELS}
               knownCities={CITIES}
               activeCity={hotelCityFilter}
+              selectedCity={selectedCity}
               onCityChange={setHotelCityFilter}
+              onSelectGlobalCity={handleSelectGlobalCity}
               apiConfig={apiConfig}
             />
 

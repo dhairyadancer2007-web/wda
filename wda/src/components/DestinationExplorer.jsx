@@ -5,8 +5,10 @@ import {
   getCleanLandmarkFallback,
   getLandmarkFallbackUrl
 } from "../utils/landmarkImages";
+import LocationSearchInput from "./LocationSearchInput";
 
 const CATEGORIES = ["All", "Beach", "Heritage", "Adventure"];
+const QUICK_CITIES = ["Jaipur", "Mumbai", "Manali", "South Goa", "New Delhi", "Udaipur", "Kolkata", "Varanasi"];
 const PAGE_SIZE = 20;
 
 function getPageItems(currentPage, totalPages) {
@@ -133,14 +135,9 @@ function DestinationCard({
         </div>
 
         <div className="card-body d-flex flex-column">
-          <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
-            <div>
-              <h5 className="card-title fw-bold mb-0">{place.name}</h5>
-              <small className="text-secondary">{locationLabel}</small>
-            </div>
-            <span className="fw-bold fs-6 text-primary text-nowrap">
-              ₹{place.price.toLocaleString("en-IN")}
-            </span>
+          <div className="mb-1">
+            <h5 className="card-title fw-bold mb-0">{place.name}</h5>
+            <small className="text-secondary">{locationLabel}</small>
           </div>
 
           <p className="card-text small text-secondary mt-2 mb-2">
@@ -204,6 +201,7 @@ function DestinationCard({
 
 export default function DestinationExplorer({
   places,
+  knownCities = [],
   searchText,
   onSearchChange,
   selectedCategory,
@@ -213,9 +211,10 @@ export default function DestinationExplorer({
   wishlistIds,
   onToggleWishlist,
   onSelectCity,
+  onSelectGlobalCity,
   onAddToItinerary,
   onOpenHotelsForCity,
-  onBackToHero,
+  isLoadingAttractions = false,
   activeDay,
   landmarkImages = {},
   onResolveImage = () => {}
@@ -253,13 +252,8 @@ export default function DestinationExplorer({
               places with visiting hours, costs, and itinerary tools.
             </p>
           </div>
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            <span className="badge rounded-pill text-bg-primary px-3 py-2" data-testid="explorer-count">
-              {places.length > PAGE_SIZE
-                ? `Showing ${startIndex + 1}–${endIndex} of ${places.length} Attractions`
-                : `${places.length} Attraction${places.length === 1 ? "" : "s"} Shown`}
-            </span>
-            {searchText.trim() && (
+          {searchText.trim() && (
+            <div className="d-flex flex-wrap align-items-center gap-2">
               <button
                 type="button"
                 className="btn btn-sm gt-btn-accent rounded-pill"
@@ -267,26 +261,32 @@ export default function DestinationExplorer({
               >
                 Hotels in {places[0]?.city || searchText.trim()} &rarr;
               </button>
-            )}
-            <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill" onClick={onBackToHero}>
-              ← Back to Hero
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="card gt-surface-card p-3 p-md-4 mb-4">
           <div className="row g-3 align-items-end">
             <div className="col-12 col-md-5">
               <label htmlFor="explorer-search" className="form-label fw-semibold small mb-1">
-                Live Destination Search
+                Search Any Indian City or Landmark
               </label>
-              <input
-                id="explorer-search"
-                type="search"
-                className="form-control"
-                value={searchText}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search city or landmark (e.g. mumbai, gateway, jaipur, manali)..."
+              <LocationSearchInput
+                mode="city"
+                size="md"
+                inputId="explorer-search"
+                items={knownCities}
+                selectedValue={{ name: searchText, city: searchText }}
+                onInputChange={(val) => onSearchChange(val)}
+                onSelect={(cityObj) => {
+                  if (onSelectGlobalCity) {
+                    onSelectGlobalCity(cityObj);
+                  } else {
+                    onSelectCity(cityObj);
+                  }
+                }}
+                placeholder="Search any city or town in India (e.g. Mysuru, Ooty, Jaipur)..."
+                ariaLabel="Live Destination Search"
               />
             </div>
 
@@ -326,6 +326,50 @@ export default function DestinationExplorer({
                   {cat}
                 </button>
               ))}
+            </div>
+
+            <div className="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+              <div className="d-flex flex-wrap align-items-center gap-1">
+                <small className="text-secondary fw-semibold me-1">Popular Cities:</small>
+                <button
+                  type="button"
+                  className={`btn btn-sm rounded-pill ${
+                    !searchText.trim() ? "gt-btn-primary" : "btn-outline-secondary"
+                  }`}
+                  onClick={() => onSearchChange("")}
+                >
+                  All Curated
+                </button>
+                {QUICK_CITIES.map((cityLabel) => {
+                  const isActive = searchText.trim().toLowerCase() === cityLabel.toLowerCase();
+                  return (
+                    <button
+                      key={cityLabel}
+                      type="button"
+                      className={`btn btn-sm rounded-pill ${isActive ? "gt-btn-accent" : "btn-outline-secondary"}`}
+                      onClick={() => {
+                        const matched = knownCities.find(
+                          (c) => (c.city || c.name || "").toLowerCase() === cityLabel.toLowerCase()
+                        );
+                        if (matched && onSelectGlobalCity) {
+                          onSelectGlobalCity(matched);
+                        } else {
+                          onSearchChange(cityLabel);
+                        }
+                      }}
+                    >
+                      {cityLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isLoadingAttractions && (
+                <div className="small text-primary d-flex align-items-center gap-2">
+                  <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                  <span>Loading attractions across India...</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

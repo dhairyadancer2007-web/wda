@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { analyzeHotelOffers, sortAndFilterHotels } from "../utils/travelLogic";
+import {
+  analyzeHotelOffers,
+  formatStarCategoryLabel,
+  sortAndFilterHotels
+} from "../utils/travelLogic";
 import {
   buildGoogleHotelsUrl,
   fetchLiveHotels,
   getHotelArchitecturePhoto,
   prebookLiteApiOffer
 } from "../services/api-service";
-import BookingVoucherModal from "./BookingVoucherModal";
+import LocationSearchInput from "./LocationSearchInput";
 
 function formatOfferRef(offerId) {
   const raw = String(offerId || "").trim();
@@ -31,22 +35,35 @@ export default function HotelComparator({
   hotels = [],
   knownCities = [],
   activeCity = "",
+  selectedCity = null,
   onCityChange,
+  onSelectGlobalCity,
   apiConfig = {}
 }) {
   const [cityInput, setCityInput] = useState(activeCity || "Jaipur");
   const [checkIn, setCheckIn] = useState(() => formatIsoOffsetDays(7));
   const [checkOut, setCheckOut] = useState(() => formatIsoOffsetDays(10));
   const [guests, setGuests] = useState(2);
-  const [sortBy, setSortBy] = useState("rating-desc");
+  const [sortBy, setSortBy] = useState("star-rating-desc");
+  const [selectedStar, setSelectedStar] = useState(0);
   const [minRating, setMinRating] = useState(0);
 
   const [liveHotels, setLiveHotels] = useState([]);
   const [resolvedLocation, setResolvedLocation] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedHotelModal, setSelectedHotelModal] = useState(null);
+  const [partnerCheckoutUrl, setPartnerCheckoutUrl] = useState("");
 
-  const [activeBooking, setActiveBooking] = useState(null);
-  const [bookingLoadingId, setBookingLoadingId] = useState("");
+  useEffect(() => {
+    if (!selectedHotelModal) return undefined;
+    const handleEsc = (e) => {
+      if (e.key === "Escape") {
+        setSelectedHotelModal(null);
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [selectedHotelModal]);
 
   useEffect(() => {
     if (activeCity && activeCity !== cityInput) {
@@ -57,12 +74,20 @@ export default function HotelComparator({
   const queryCity = cityInput.trim() || "Jaipur";
   const nights = computeStayNights(checkIn, checkOut);
 
+  const matchedSelectedCity =
+    selectedCity &&
+    (selectedCity.city || selectedCity.name || "").trim().toLowerCase() === queryCity.toLowerCase()
+      ? selectedCity
+      : null;
+
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setIsLoading(true);
       fetchLiveHotels({
         cityName: queryCity,
+        lat: matchedSelectedCity?.lat ?? null,
+        lng: matchedSelectedCity?.lng ?? null,
         knownCities,
         curatedHotels: hotels,
         checkIn,
@@ -90,6 +115,8 @@ export default function HotelComparator({
     };
   }, [
     queryCity,
+    matchedSelectedCity?.lat,
+    matchedSelectedCity?.lng,
     checkIn,
     checkOut,
     guests,
@@ -102,37 +129,26 @@ export default function HotelComparator({
     apiConfig.geoapifyKey
   ]);
 
-  const displayedHotels = sortAndFilterHotels(liveHotels, { sortBy, minRating });
+  const displayedHotels = sortAndFilterHotels(liveHotels, {
+    sortBy,
+    minRating,
+    starCategory: selectedStar
+  });
 
-  const handleBookHotel = async (hotel) => {
-    setBookingLoadingId(hotel.id);
-    let prebookData = null;
+  const handleOpenHotelDetails = (hotel, fallbackPhoto) => {
+    setPartnerCheckoutUrl(hotel.checkoutUrl || "");
+    setSelectedHotelModal({ hotel, fallbackPhoto });
 
-    if (hotel.providerType === "liteapi" && apiConfig.liteApiKey) {
-      prebookData = await prebookLiteApiOffer({
+    if (hotel.providerType === "liteapi" && apiConfig.liteApiKey && !hotel.checkoutUrl) {
+      prebookLiteApiOffer({
         offerId: hotel.offerId,
         liteApiKey: apiConfig.liteApiKey
+      }).then((prebookData) => {
+        if (prebookData?.checkoutUrl) {
+          setPartnerCheckoutUrl(prebookData.checkoutUrl);
+        }
       });
     }
-
-    setBookingLoadingId("");
-
-    const finalCheckoutUrl = prebookData?.checkoutUrl || hotel.checkoutUrl;
-    if (finalCheckoutUrl) {
-      window.open(finalCheckoutUrl, "_blank", "noopener,noreferrer");
-      return;
-    }
-
-    setActiveBooking({
-      hotel,
-      offerId: hotel.offerId,
-      prebookId: prebookData?.prebookId || "",
-      checkoutUrl: "",
-      checkIn,
-      checkOut,
-      nights,
-      guests
-    });
   };
 
   return (
@@ -140,12 +156,12 @@ export default function HotelComparator({
       <div className="container">
         <div className="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
           <div>
-            <span className="gt-section-kicker">Verified Hotel Rates &amp; Booking</span>
+            <span className="gt-section-kicker">Verified Stays &amp; Booking</span>
             <h2 className="fw-bold mb-1">
               {queryCity ? `Hotels in ${resolvedLocation?.cityName || queryCity}` : "Explore Verified Stays"}
             </h2>
             <p className="text-secondary mb-0">
-              Compare live room rates and instant booking options across verified stays.
+              Browse verified hotels, room categories, amenities, and direct booking options.
             </p>
           </div>
           <div className="d-flex flex-wrap align-items-center gap-2">
@@ -161,17 +177,24 @@ export default function HotelComparator({
               <label htmlFor="hotel-city-search" className="form-label small fw-semibold mb-1">
                 Destination Indian City
               </label>
-              <input
-                id="hotel-city-search"
-                type="search"
-                className="form-control"
-                value={cityInput}
-                onChange={(e) => {
-                  const val = e.target.value;
+              <LocationSearchInput
+                mode="city"
+                size="md"
+                inputId="hotel-city-search"
+                items={knownCities}
+                selectedValue={{ name: cityInput, city: cityInput }}
+                onInputChange={(val) => {
                   setCityInput(val);
                   if (onCityChange) onCityChange(val);
                 }}
+                onSelect={(cityObj) => {
+                  const chosenName = cityObj?.city || cityObj?.name || "";
+                  setCityInput(chosenName);
+                  if (onCityChange) onCityChange(chosenName);
+                  if (onSelectGlobalCity && cityObj) onSelectGlobalCity(cityObj);
+                }}
                 placeholder="Type any Indian city (e.g. Mumbai, Jaipur, Manali)..."
+                ariaLabel="Destination Indian City"
               />
             </div>
 
@@ -238,19 +261,38 @@ export default function HotelComparator({
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
-                <option value="rating-desc">Highest Rated</option>
-                <option value="price-asc">Rate: Low to High</option>
-                <option value="price-desc">Rate: High to Low</option>
+                <option value="star-rating-desc">Star Category &amp; Rating</option>
+                <option value="rating-desc">Highest Guest Rating</option>
+                <option value="reviews-desc">Most Reviewed</option>
                 <option value="refundable">Free Cancellation First</option>
               </select>
             </div>
 
-            <div className="col-12 d-flex flex-wrap justify-content-end align-items-center gap-2 pt-2 border-top">
-              <div className="d-flex flex-wrap gap-1 align-items-center">
+            <div className="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+              <div className="d-flex flex-wrap gap-1 align-items-center" role="group" aria-label="Filter by star category">
+                {[
+                  { label: "All Stars", value: 0 },
+                  { label: "5-Star", value: 5 },
+                  { label: "4-Star", value: 4 },
+                  { label: "3-Star", value: 3 }
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className={`btn btn-sm rounded-pill ${
+                      selectedStar === opt.value ? "gt-btn-primary" : "btn-outline-secondary"
+                    }`}
+                    onClick={() => setSelectedStar(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="d-flex flex-wrap gap-1 align-items-center" role="group" aria-label="Filter by guest rating">
                 {[
                   { label: "All Ratings", value: 0 },
-                  { label: "4.0★+", value: 4.0 },
-                  { label: "4.5★+", value: 4.5 }
+                  { label: "4.5★+", value: 4.5 },
+                  { label: "4.0★+", value: 4.0 }
                 ].map((opt) => (
                   <button
                     key={opt.label}
@@ -284,9 +326,12 @@ export default function HotelComparator({
               <button
                 type="button"
                 className="btn btn-sm gt-btn-primary"
-                onClick={() => setMinRating(0)}
+                onClick={() => {
+                  setMinRating(0);
+                  setSelectedStar(0);
+                }}
               >
-                Reset Rating Filter
+                Reset Filters
               </button>
               <a
                 href={buildGoogleHotelsUrl({
@@ -316,7 +361,6 @@ export default function HotelComparator({
                   ? "text-bg-primary"
                   : "text-bg-info";
 
-              const isBookingBusy = bookingLoadingId === hotel.id;
               const fallbackPhoto = getHotelArchitecturePhoto(idx);
               const cardPhoto = hotel.image || fallbackPhoto;
 
@@ -338,10 +382,15 @@ export default function HotelComparator({
                     />
 
                     <div className="card-body d-flex flex-column">
-                      <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
-                        <span className={`badge ${badgeTone}`} data-testid={`hotel-provider-${hotel.id}`}>
-                          {stats.providerBadge}
-                        </span>
+                      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div className="d-flex flex-wrap align-items-center gap-1">
+                          <span className={`badge ${badgeTone}`} data-testid={`hotel-provider-${hotel.id}`}>
+                            {stats.providerBadge}
+                          </span>
+                          <span className="badge text-bg-secondary" data-testid={`hotel-stars-${hotel.id}`}>
+                            {formatStarCategoryLabel(stats.starCategory)}
+                          </span>
+                        </div>
                         <span className="badge text-bg-warning">
                           ★ {Number(hotel.rating).toFixed(1)} ({hotel.reviewCount})
                         </span>
@@ -375,80 +424,15 @@ export default function HotelComparator({
                         </div>
                       )}
 
-                      <div className="mt-auto pt-2 border-top mb-3">
-                        <div className="d-flex justify-content-between align-items-baseline">
-                          <div>
-                            <small className="text-secondary d-block">Nightly Rate</small>
-                            <span className="fs-5 fw-bold text-primary">
-                              ₹{stats.perNightInr.toLocaleString("en-IN")}
-                            </span>
-                            <small className="text-secondary">/night</small>
-                          </div>
-                          <div className="text-end">
-                            <small className="text-secondary d-block">
-                              Total ({nights}N, {guests}G)
-                            </small>
-                            <strong className="text-success">
-                              ₹{stats.totalStayInr.toLocaleString("en-IN")}
-                            </strong>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="d-grid gap-2">
-                        {hotel.providerType === "google_hotels" && hotel.googleHotelsUrl ? (
-                          <>
-                            <a
-                              href={hotel.googleHotelsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="btn gt-btn-primary w-100"
-                              data-testid={`book-hotel-${hotel.id}`}
-                            >
-                              Book at Exact Rate &rarr;
-                            </a>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-secondary w-100"
-                              onClick={() =>
-                                setActiveBooking({
-                                  hotel,
-                                  offerId: hotel.offerId,
-                                  prebookId: "",
-                                  checkoutUrl: "",
-                                  checkIn,
-                                  checkOut,
-                                  nights,
-                                  guests
-                                })
-                              }
-                            >
-                              View Rate Summary Voucher
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="btn gt-btn-primary w-100"
-                              disabled={isBookingBusy}
-                              onClick={() => handleBookHotel(hotel)}
-                              data-testid={`book-hotel-${hotel.id}`}
-                            >
-                              {isBookingBusy ? "Preparing Rate Checkout..." : "Book at Exact Rate →"}
-                            </button>
-                            {hotel.googleHotelsUrl && (
-                              <a
-                                href={hotel.googleHotelsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="btn btn-sm btn-outline-secondary w-100"
-                              >
-                                View Partner Rates ↗
-                              </a>
-                            )}
-                          </>
-                        )}
+                      <div className="d-grid gap-2 mt-auto pt-2">
+                        <button
+                          type="button"
+                          className="btn gt-btn-primary w-100"
+                          onClick={() => handleOpenHotelDetails(hotel, fallbackPhoto)}
+                          data-testid={`book-hotel-${hotel.id}`}
+                        >
+                          View Details &amp; Book &rarr;
+                        </button>
                       </div>
                     </div>
                   </article>
@@ -459,7 +443,190 @@ export default function HotelComparator({
         )}
       </div>
 
-      <BookingVoucherModal bookingData={activeBooking} onClose={() => setActiveBooking(null)} />
+      {selectedHotelModal && (() => {
+        const { hotel, fallbackPhoto } = selectedHotelModal;
+        const stats = analyzeHotelOffers(hotel);
+        const modalLat = Number(hotel.lat ?? resolvedLocation?.lat);
+        const modalLng = Number(hotel.lng ?? resolvedLocation?.lng);
+        const hasCoords = Number.isFinite(modalLat) && Number.isFinite(modalLng);
+        const osmUrl = hasCoords
+          ? `https://www.openstreetmap.org/?mlat=${modalLat}&mlon=${modalLng}#map=15/${modalLat}/${modalLng}`
+          : `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${hotel.name} ${hotel.city}`)}`;
+        const externalBookUrl =
+          partnerCheckoutUrl ||
+          hotel.checkoutUrl ||
+          hotel.googleHotelsUrl ||
+          buildGoogleHotelsUrl({
+            hotelName: hotel.name,
+            city: hotel.city,
+            checkIn,
+            checkOut
+          });
+
+        return (
+          <>
+            <div
+              className="modal fade show d-block"
+              id="hotelDetailsModal"
+              tabIndex="-1"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="hotelDetailsModalLabel"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelectedHotelModal(null);
+              }}
+            >
+              <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+                <div className="modal-content gt-surface-card border">
+                  <div className="modal-header border-bottom">
+                    <div>
+                      <div className="d-flex flex-wrap align-items-center gap-1 mb-1">
+                        <span className="badge text-bg-primary">{stats.providerBadge}</span>
+                        <span className="badge text-bg-secondary">
+                          {formatStarCategoryLabel(stats.starCategory)}
+                        </span>
+                      </div>
+                      <h5 className="modal-title fw-bold mb-0" id="hotelDetailsModalLabel">
+                        {hotel.name}
+                      </h5>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-close"
+                      aria-label="Close hotel details"
+                      onClick={() => setSelectedHotelModal(null)}
+                    ></button>
+                  </div>
+
+                  <div className="modal-body d-flex flex-column gap-3">
+                    <img
+                      src={hotel.image || fallbackPhoto}
+                      alt={hotel.name}
+                      className="rounded w-100"
+                      style={{ height: "200px", objectFit: "cover" }}
+                      onError={(e) => {
+                        if (!e.currentTarget.dataset.fallbackApplied) {
+                          e.currentTarget.dataset.fallbackApplied = "1";
+                          e.currentTarget.src = fallbackPhoto;
+                        }
+                      }}
+                    />
+
+                    <div className="row g-3 small">
+                      <div className="col-12 col-md-7">
+                        <div className="fw-semibold text-secondary">Address</div>
+                        <div className="fw-bold">{hotel.city}</div>
+                      </div>
+                      <div className="col-12 col-md-5 text-md-end">
+                        <div className="fw-semibold text-secondary">Guest Rating</div>
+                        <span className="badge text-bg-warning fs-6">
+                          ★ {Number(hotel.rating || 4.4).toFixed(1)} ({hotel.reviewCount || 120} reviews)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="p-3 rounded border small"
+                      style={{ backgroundColor: "var(--gt-surface-muted)" }}
+                    >
+                      <div className="row g-2">
+                        <div className="col-12 col-sm-6">
+                          <span className="text-secondary d-block">Room Category</span>
+                          <strong>{stats.roomCategory}</strong>
+                        </div>
+                        <div className="col-12 col-sm-6">
+                          <span className="text-secondary d-block">Offer Reference ID</span>
+                          <strong className="font-monospace d-block text-truncate" title={String(hotel.offerId || "")}>
+                            {formatOfferRef(hotel.offerId)}
+                          </strong>
+                        </div>
+                        <div className="col-12 col-sm-6">
+                          <span className="text-secondary d-block">Cancellation Policy</span>
+                          <strong>
+                            {stats.freeCancellation
+                              ? "Free Cancellation Available"
+                              : "Standard Cancellation Applies"}
+                          </strong>
+                        </div>
+                        <div className="col-12 col-sm-6">
+                          <span className="text-secondary d-block">Check-In &amp; Check-Out Policy</span>
+                          <strong>Check-in 2:00 PM &bull; Check-out 11:00 AM</strong>
+                        </div>
+                        <div className="col-6 col-sm-4">
+                          <span className="text-secondary d-block">Selected Check-In</span>
+                          <strong>{checkIn}</strong>
+                        </div>
+                        <div className="col-6 col-sm-4">
+                          <span className="text-secondary d-block">Selected Check-Out</span>
+                          <strong>{checkOut} ({nights}N)</strong>
+                        </div>
+                        <div className="col-12 col-sm-4">
+                          <span className="text-secondary d-block">Guests</span>
+                          <strong>{guests} Guest{guests > 1 ? "s" : ""}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    {Array.isArray(hotel.amenities) && hotel.amenities.length > 0 && (
+                      <div>
+                        <div className="small fw-semibold text-secondary mb-1">Property Amenities</div>
+                        <div className="d-flex flex-wrap gap-1">
+                          {hotel.amenities.map((perk) => (
+                            <span key={perk} className="gt-nearby-pill">
+                              {perk}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 px-3 rounded border small">
+                      <div>
+                        <span className="text-secondary">Coordinates: </span>
+                        <strong>
+                          {hasCoords
+                            ? `${modalLat.toFixed(4)}°N, ${modalLng.toFixed(4)}°E`
+                            : resolvedLocation
+                            ? `${resolvedLocation.lat.toFixed(4)}°N, ${resolvedLocation.lng.toFixed(4)}°E`
+                            : hotel.city}
+                        </strong>
+                      </div>
+                      <a
+                        href={osmUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-sm btn-outline-primary py-0 px-2"
+                      >
+                        Open Location Map ↗
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="modal-footer border-top d-flex justify-content-end gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      onClick={() => setSelectedHotelModal(null)}
+                    >
+                      Close
+                    </button>
+                    <a
+                      href={externalBookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-sm gt-btn-primary"
+                      data-testid="modal-book-partner-btn"
+                    >
+                      Book on Partner Site ↗
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-backdrop fade show" onClick={() => setSelectedHotelModal(null)}></div>
+          </>
+        );
+      })()}
     </section>
   );
 }

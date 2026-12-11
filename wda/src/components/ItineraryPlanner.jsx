@@ -5,24 +5,41 @@ import {
   getLightRecommendations,
   MAX_TRIP_DAYS
 } from "../utils/travelLogic";
+import LocationSearchInput from "./LocationSearchInput";
 
 export default function ItineraryPlanner({
   destinations,
   selectedCity,
   itinerary,
+  tripDays = 1,
+  onTripDaysChange,
   activeDay,
   onSelectDay,
   onAddItem,
   onRemoveItem,
   onReorderItem
 }) {
-  const [quickSpotId, setQuickSpotId] = useState(selectedCity?.id || destinations[0]?.id || "");
-  const [tripDays, setTripDays] = useState(3);
+  const [selectedSpot, setSelectedSpot] = useState(
+    () => destinations.find((d) => d.id === selectedCity?.id) || destinations[0] || null
+  );
+  const [localTripDays, setLocalTripDays] = useState(tripDays);
+
+  const effectiveTripDays = onTripDaysChange ? tripDays : localTripDays;
+  const updateTripDays = (val) => {
+    const clamped = Math.min(MAX_TRIP_DAYS, Math.max(1, Number(val) || 1));
+    if (onTripDaysChange) {
+      onTripDaysChange(clamped);
+    } else {
+      setLocalTripDays(clamped);
+    }
+  };
 
   useEffect(() => {
-    const maxItemDay = itinerary.reduce((max, item) => Math.max(max, Number(item.day) || 1), 3);
+    const maxItemDay = itinerary.reduce((max, item) => Math.max(max, Number(item.day) || 1), 1);
     const highestNeeded = Math.min(MAX_TRIP_DAYS, Math.max(maxItemDay, Number(activeDay) || 1));
-    setTripDays((prev) => (highestNeeded > prev ? highestNeeded : prev));
+    if (highestNeeded > effectiveTripDays) {
+      updateTripDays(highestNeeded);
+    }
   }, [itinerary, activeDay]);
 
   useEffect(() => {
@@ -32,13 +49,20 @@ export default function ItineraryPlanner({
     );
     const targetSpot = exactMatch || cityFirstMatch;
     if (targetSpot) {
-      setQuickSpotId(targetSpot.id);
-    } else if (destinations.length > 0 && !destinations.some((d) => d.id === quickSpotId)) {
-      setQuickSpotId(destinations[0].id);
+      setSelectedSpot(targetSpot);
+    } else if (selectedCity?.name) {
+      setSelectedSpot({
+        ...selectedCity,
+        price: selectedCity.price || 800,
+        fatiguePoints: selectedCity.fatiguePoints || 25,
+        category: selectedCity.category || "Heritage"
+      });
+    } else if (destinations.length > 0 && !selectedSpot) {
+      setSelectedSpot(destinations[0]);
     }
-  }, [selectedCity?.id, selectedCity?.city, destinations]);
+  }, [selectedCity?.id, selectedCity?.city, selectedCity?.name, destinations]);
 
-  const daysList = getItineraryDaysList(itinerary, tripDays, activeDay);
+  const daysList = getItineraryDaysList(itinerary, effectiveTripDays, activeDay);
   const metrics = computeDayMetrics(itinerary, activeDay);
   const lightSpots = getLightRecommendations(destinations).slice(0, 4);
 
@@ -72,11 +96,11 @@ export default function ItineraryPlanner({
                 max={MAX_TRIP_DAYS}
                 className="form-control"
                 style={{ minWidth: "68px", maxWidth: "74px" }}
-                value={tripDays}
+                value={effectiveTripDays}
                 data-testid="trip-days-input"
                 onChange={(e) => {
                   const next = Math.min(MAX_TRIP_DAYS, Math.max(1, Number(e.target.value) || 1));
-                  setTripDays(next);
+                  updateTripDays(next);
                   if (activeDay > next) onSelectDay(next);
                 }}
               />
@@ -116,35 +140,36 @@ export default function ItineraryPlanner({
                 value={activeDay}
                 onChange={(e) => {
                   const chosenDay = Math.min(MAX_TRIP_DAYS, Math.max(1, Number(e.target.value) || 1));
-                  if (chosenDay > tripDays) setTripDays(chosenDay);
+                  if (chosenDay > effectiveTripDays) updateTripDays(chosenDay);
                   onSelectDay(chosenDay);
                 }}
               >
-                {Array.from({ length: MAX_TRIP_DAYS }, (_, i) => i + 1).map((d) => (
+                {daysList.map((d) => (
                   <option key={d} value={d}>
                     Day {d}
                   </option>
                 ))}
               </select>
-              <select
-                className="form-select form-select-sm w-auto"
-                aria-label="Choose destination to add"
-                data-testid="itinerary-spot-select"
-                value={quickSpotId}
-                onChange={(e) => setQuickSpotId(e.target.value)}
-              >
-                {destinations.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.fatiguePoints || 25} pts • ₹{(d.price || 3500).toLocaleString("en-IN")})
-                  </option>
-                ))}
-              </select>
+              <LocationSearchInput
+                mode="place"
+                items={destinations}
+                selectedValue={selectedSpot}
+                onSelect={(place) => setSelectedSpot(place)}
+                placeholder="Search any spot or landmark..."
+                ariaLabel="Search destination to add"
+                testId="itinerary-spot-select"
+                formatOptionSubtext={(d) =>
+                  `${d.city || d.state || "India"} • ${d.fatiguePoints || 25} pts • ₹${(
+                    d.price || 800
+                  ).toLocaleString("en-IN")}`
+                }
+              />
               <button
                 type="button"
                 className="btn btn-sm gt-btn-primary"
+                disabled={!selectedSpot}
                 onClick={() => {
-                  const found = destinations.find((d) => d.id === quickSpotId);
-                  if (found) onAddItem(found, activeDay);
+                  if (selectedSpot) onAddItem(selectedSpot, activeDay);
                 }}
               >
                 + Add to Day {activeDay}
@@ -212,7 +237,7 @@ export default function ItineraryPlanner({
 
           {metrics.dayItems.length === 0 ? (
             <div className="text-center text-secondary py-4" data-testid="itinerary-empty-state">
-              No places added yet. Select a spot from the dropdown above or click + Add on any Explore card.
+              No places added yet. Search any spot above or click + Add on any Explore card.
             </div>
           ) : (
             <ul className="list-group">

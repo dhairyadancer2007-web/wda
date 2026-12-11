@@ -1,12 +1,15 @@
 import React from "react";
+import LocationSearchInput from "./LocationSearchInput";
 
 export default function HeroSection({
   isLandingOnly,
   searchText,
   onSearchChange,
   onExploreNow,
+  onSelectHeroCity,
   onOpenHotels,
   onOpenSection,
+  knownCities = [],
   showcaseDestinations,
   onSelectShowcase
 }) {
@@ -41,12 +44,22 @@ export default function HeroSection({
                 onExploreNow();
               }}
             >
-              <input
-                type="search"
-                value={searchText}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search any Indian city (e.g. Mumbai, Delhi, Bengaluru, Jaipur)..."
-                aria-label="Hero destination search"
+              <LocationSearchInput
+                mode="city"
+                size="md"
+                items={knownCities}
+                selectedValue={{ name: searchText, city: searchText }}
+                onInputChange={(val) => onSearchChange(val)}
+                onSelect={(cityObj) => {
+                  if (onSelectHeroCity) {
+                    onSelectHeroCity(cityObj);
+                  } else {
+                    onSearchChange(cityObj?.city || cityObj?.name || "");
+                    onExploreNow();
+                  }
+                }}
+                placeholder="Search any Indian city or town (e.g. Mysuru, Ooty, Mumbai, Jaipur)..."
+                ariaLabel="Hero destination search"
               />
               <button type="submit" className="btn rounded-pill px-4 gt-btn-hero">
                 Explore Now

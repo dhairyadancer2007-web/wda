@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { CITY_WEATHER } from "../data/weather";
 import { WMO_WEATHER_MAP } from "../utils/travelLogic";
+import { fetchLiveWeather } from "../services/api-service";
+import LocationSearchInput from "./LocationSearchInput";
 
 const DEFAULT_WEATHER = {
   temperature: 26,
@@ -11,37 +13,72 @@ const DEFAULT_WEATHER = {
 };
 
 export default function SeasonalWeather({ destinations, selectedCity, onSelectCity }) {
-  const activeCityObj =
-    destinations.find(
-      (d) =>
-        d.id === selectedCity?.id ||
-        d.city.toLowerCase() === (selectedCity?.city || selectedCity?.name || "").toLowerCase()
-    ) || destinations[0];
+  const matchedKnown = destinations.find(
+    (d) =>
+      d.id === selectedCity?.id ||
+      d.city.toLowerCase() === (selectedCity?.city || selectedCity?.name || "").toLowerCase()
+  );
+  const activeCityObj = matchedKnown || selectedCity || destinations[0];
 
-  const weather = (activeCityObj && CITY_WEATHER[activeCityObj.id]) || DEFAULT_WEATHER;
+  const baseWeather = (activeCityObj && CITY_WEATHER[activeCityObj.id]) || DEFAULT_WEATHER;
+  const [liveWeather, setLiveWeather] = useState(null);
+  const [isLoadingWeather, setIsLoadingWeather] = useState(false);
+
+  useEffect(() => {
+    if (!activeCityObj || !Number.isFinite(Number(activeCityObj.lat)) || !Number.isFinite(Number(activeCityObj.lng))) {
+      setLiveWeather(null);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setIsLoadingWeather(true);
+    setLiveWeather(null);
+
+    fetchLiveWeather({
+      lat: activeCityObj.lat,
+      lng: activeCityObj.lng,
+      signal: controller.signal
+    })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setLiveWeather(result);
+        setIsLoadingWeather(false);
+      })
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        setIsLoadingWeather(false);
+      });
+
+    return () => controller.abort();
+  }, [activeCityObj?.id, activeCityObj?.lat, activeCityObj?.lng]);
+
+  const weather = liveWeather
+    ? {
+        ...baseWeather,
+        temperature: liveWeather.temperature,
+        windspeed: liveWeather.windspeed,
+        weathercode: liveWeather.weathercode
+      }
+    : baseWeather;
+
   const wmoInfo = WMO_WEATHER_MAP[weather.weathercode] || { label: "Pleasant", icon: "🌤️" };
 
   return (
     <div className="card gt-surface-card p-3 p-md-4 h-100 d-flex flex-column justify-content-between">
       <div>
-        <div className="d-flex justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
           <h5 className="fw-bold mb-0">Seasonal Weather Guide</h5>
-          <select
-            className="form-select form-select-sm w-auto"
-            aria-label="Select city for weather guide"
-            data-testid="weather-city-select"
-            value={activeCityObj?.id || ""}
-            onChange={(e) => {
-              const next = destinations.find((d) => d.id === e.target.value);
+          <LocationSearchInput
+            mode="city"
+            items={destinations}
+            selectedValue={activeCityObj}
+            onSelect={(next) => {
               if (next) onSelectCity(next);
             }}
-          >
-            {destinations.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+            placeholder="Search any city..."
+            ariaLabel="Search city for weather guide"
+            testId="weather-city-select"
+          />
         </div>
 
         <div className="gt-weather-hero d-flex justify-content-between align-items-center mb-3">
@@ -50,7 +87,7 @@ export default function SeasonalWeather({ destinations, selectedCity, onSelectCi
               {weather.temperature}°C
             </div>
             <div className="fw-semibold fs-5" data-testid="weather-city-name">
-              {activeCityObj?.name}
+              {activeCityObj?.name || activeCityObj?.city}
             </div>
             <small className="opacity-75">
               {wmoInfo.label} • Wind {weather.windspeed} km/h
@@ -83,8 +120,16 @@ export default function SeasonalWeather({ destinations, selectedCity, onSelectCi
       </div>
 
       <div className="d-flex justify-content-between align-items-center pt-2 border-top">
-        <small className="text-secondary">Source: Local Static Climate Dataset</small>
-        <span className="badge text-bg-light border">Offline Static Data</span>
+        <small className="text-secondary">
+          {isLoadingWeather
+            ? "Fetching live forecast..."
+            : liveWeather
+            ? `Source: ${liveWeather.source}`
+            : "Source: Local Static Climate Dataset"}
+        </small>
+        <span className={`badge border ${liveWeather ? "text-bg-success" : "text-bg-light"}`}>
+          {isLoadingWeather ? "Syncing..." : liveWeather ? "Live API" : "Offline Fallback"}
+        </span>
       </div>
     </div>
   );

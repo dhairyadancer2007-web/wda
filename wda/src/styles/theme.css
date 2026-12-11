@@ -42,6 +42,7 @@ body {
 }
 
 .gt-navbar {
+  z-index: 1035;
   background: transparent;
   border-bottom: 1px solid transparent;
   box-shadow: none;
@@ -221,14 +222,28 @@ body {
   max-width: 520px;
 }
 
-.gt-hero-search input {
+.gt-hero-search .gt-location-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.gt-hero-search input,
+.gt-hero-search .form-control {
   border: none;
   background: transparent;
   color: #0f172a;
   padding: 0.55rem 1rem;
   flex: 1;
   outline: none;
+  box-shadow: none;
   font-weight: 500;
+}
+
+.gt-hero-search .form-control:focus {
+  border: none;
+  background: transparent;
+  color: #0f172a;
+  box-shadow: none;
 }
 
 .gt-btn-hero {
@@ -505,4 +520,88 @@ body {
   .gt-showcase-stack {
     grid-template-columns: 1fr;
   }
+}
+
+
+.min-w-0 {
+  min-width: 0 !important;
+}
+
+.gt-location-search {
+  min-width: 210px;
+}
+
+.gt-location-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1020;
+  max-height: 270px;
+  overflow-y: auto;
+  background-color: var(--gt-surface);
+  color: var(--gt-text);
+  border-color: var(--gt-border) !important;
+}
+
+.gt-location-option {
+  background: transparent;
+  color: var(--gt-text);
+  border-bottom: 1px solid var(--gt-border) !important;
+  transition: background-color 0.12s ease;
+}
+
+.gt-location-option:last-child {
+  border-bottom: none !important;
+}
+
+.gt-location-option:hover,
+.gt-location-option.active {
+  background-color: var(--gt-surface-muted);
+}
+
+
+.gt-leaflet-map {
+  width: 100%;
+  height: 390px;
+  border-radius: 12px;
+  border: 1px solid var(--gt-border);
+  overflow: hidden;
+  z-index: 1;
+}
+
+.gt-map-pin-wrap {
+  background: transparent;
+  border: none;
+}
+
+.gt-map-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #0a4d9c;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gt-map-pin.active {
+  background: #e64865;
+  width: 32px;
+  height: 32px;
+}
+
+.gt-map-pin span {
+  transform: rotate(45deg);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 10px;
 }

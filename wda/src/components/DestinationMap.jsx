@@ -1,35 +1,133 @@
-import React from "react";
-import {
-  getCachedLandmarkImage,
-  getCleanLandmarkFallback,
-  getLandmarkFallbackUrl
-} from "../utils/landmarkImages";
+import React, { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import LocationSearchInput from "./LocationSearchInput";
+
+function getValidCoords(place) {
+  const lat = Number(place?.lat);
+  const lng = Number(place?.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return { lat, lng };
+  }
+  return null;
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function createPinIcon() {
+  return L.divIcon({
+    className: "gt-map-pin-wrap",
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -30],
+    html: `<div class="gt-map-pin active"><span>●</span></div>`
+  });
+}
 
 export default function DestinationMap({
-  filteredPlaces,
+  allPlaces = [],
+  filteredPlaces = [],
   selectedCity,
   onSelectCity,
-  onAddToItinerary,
-  landmarkImages = {}
+  onAddToItinerary
 }) {
-  const activeOsmUrl = selectedCity
-    ? `https://www.openstreetmap.org/?mlat=${selectedCity.lat}&mlon=${selectedCity.lng}#map=12/${selectedCity.lat}/${selectedCity.lng}`
-    : "https://www.openstreetmap.org/#map=5/22.5937/78.9629";
+  const searchableItems = allPlaces.length > 0 ? allPlaces : filteredPlaces;
+  const [mapNotice, setMapNotice] = useState("");
 
-  const selectedSvgFallback = selectedCity ? getCleanLandmarkFallback(selectedCity) : "";
-  const selectedPhotoFallback = selectedCity ? getLandmarkFallbackUrl(selectedCity) : "";
-  const selectedImgSrc = selectedCity
-    ? landmarkImages[selectedCity.id] || getCachedLandmarkImage(selectedCity.id) || selectedPhotoFallback
-    : "";
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const markerRef = useRef(null);
+
+  const focusedCoords = getValidCoords(selectedCity) || { lat: 26.9124, lng: 75.7873 };
+  const activeOsmUrl = `https://www.openstreetmap.org/?mlat=${focusedCoords.lat}&mlon=${focusedCoords.lng}#map=12/${focusedCoords.lat}/${focusedCoords.lng}`;
+
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container || mapInstanceRef.current) return undefined;
+
+    const map = L.map(container, {
+      center: [focusedCoords.lat, focusedCoords.lng],
+      zoom: 12,
+      zoomControl: true
+    });
+
+    const tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    });
+
+    tileLayer.on("tileerror", () => {
+      setMapNotice("Map tiles could not load (check network). Coordinates remain available above.");
+    });
+    tileLayer.on("tileload", () => {
+      setMapNotice("");
+    });
+
+    tileLayer.addTo(map);
+    mapInstanceRef.current = map;
+
+    const resizeTimer = setTimeout(() => map.invalidateSize(), 150);
+    let observer = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => map.invalidateSize());
+      observer.observe(container);
+    }
+
+    return () => {
+      clearTimeout(resizeTimer);
+      observer?.disconnect();
+      map.remove();
+      mapInstanceRef.current = null;
+      markerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const target = getValidCoords(selectedCity) || { lat: 26.9124, lng: 75.7873 };
+    const placeName = selectedCity?.name || selectedCity?.city || "Jaipur";
+    const locationText = selectedCity?.state || selectedCity?.region || selectedCity?.city || "India";
+    const osmPinUrl = `https://www.openstreetmap.org/?mlat=${target.lat}&mlon=${target.lng}#map=14/${target.lat}/${target.lng}`;
+
+    if (markerRef.current) {
+      markerRef.current.remove();
+    }
+
+    const marker = L.marker([target.lat, target.lng], {
+      icon: createPinIcon()
+    }).addTo(map);
+
+    marker.bindPopup(
+      `<div style="min-width:170px;">
+        <div style="font-weight:700;font-size:14px;margin-bottom:2px;">${escapeHtml(placeName)}</div>
+        <div style="color:#64748b;font-size:12px;margin-bottom:6px;">${escapeHtml(locationText)}</div>
+        <div style="font-size:11px;margin-bottom:6px;">${target.lat.toFixed(4)}°N, ${target.lng.toFixed(4)}°E</div>
+        <a href="${osmPinUrl}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;text-decoration:none;">Open in OpenStreetMap ↗</a>
+      </div>`
+    );
+
+    markerRef.current = marker;
+    map.flyTo([target.lat, target.lng], 12, { duration: 0.65 });
+    marker.openPopup();
+  }, [selectedCity?.id, selectedCity?.name, selectedCity?.lat, selectedCity?.lng]);
 
   return (
-    <div className="card gt-surface-card p-3 p-md-4 h-100">
+    <div className="card gt-surface-card p-3 p-md-4 h-100 d-flex flex-column">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-3 border-bottom">
         <div>
-          <h5 className="fw-bold mb-0">Destination Location &amp; Coordinates Preview</h5>
+          <h5 className="fw-bold mb-0">Interactive Destination Map</h5>
           <small className="text-secondary" data-testid="map-focused-coords">
-            Focused: <strong>{selectedCity?.name}</strong> ({selectedCity?.lat.toFixed(4)}°N,{" "}
-            {selectedCity?.lng.toFixed(4)}°E)
+            Focused: <strong>{selectedCity?.name || selectedCity?.city || "Jaipur"}</strong> (
+            {focusedCoords.lat.toFixed(4)}°N, {focusedCoords.lng.toFixed(4)}°E)
           </small>
         </div>
         <a
@@ -39,136 +137,62 @@ export default function DestinationMap({
           className="btn btn-sm gt-btn-primary"
           data-testid="active-osm-link"
         >
-          View on OpenStreetMap ↗
+          Open in Map ↗
         </a>
       </div>
 
+      <div className="mb-3">
+        <LocationSearchInput
+          mode="place"
+          size="md"
+          items={searchableItems}
+          selectedValue={selectedCity}
+          onSelect={(place) => {
+            if (place && getValidCoords(place) && onSelectCity) {
+              onSelectCity(place);
+            }
+          }}
+          placeholder="Search any place on map (e.g. Taj Mahal, Jaipur, Manali, Goa)..."
+          ariaLabel="Search places on map"
+          testId="map-place-search"
+          formatOptionSubtext={(p) =>
+            [p.city, p.state || p.region].filter(Boolean).join(" • ") || "India"
+          }
+        />
+      </div>
+
+      {mapNotice && (
+        <div className="alert alert-warning py-2 px-3 small mb-2">{mapNotice}</div>
+      )}
+
+      <div
+        ref={mapContainerRef}
+        className="gt-leaflet-map mb-3"
+        data-testid="interactive-leaflet-map"
+        aria-label="Interactive map of searched place"
+      />
+
       {selectedCity && (
         <div
-          className="p-3 rounded border mb-3"
+          className="p-2 px-3 rounded border d-flex flex-wrap justify-content-between align-items-center gap-2 mt-auto"
           style={{ backgroundColor: "var(--gt-surface-muted)" }}
           data-testid="selected-location-card"
         >
-          {selectedImgSrc && (
-            <img
-              src={selectedImgSrc}
-              alt={`${selectedCity.name} in ${selectedCity.city || selectedCity.region || "India"}`}
-              className="w-100 rounded mb-3 object-fit-cover"
-              style={{ height: "160px" }}
-              loading="lazy"
-              onError={(e) => {
-                const el = e.currentTarget;
-                if (
-                  !el.dataset.photoFallbackApplied &&
-                  selectedPhotoFallback !== selectedSvgFallback &&
-                  el.src !== selectedPhotoFallback
-                ) {
-                  el.dataset.photoFallbackApplied = "1";
-                  el.src = selectedPhotoFallback;
-                } else if (!el.dataset.svgFallbackApplied) {
-                  el.dataset.svgFallbackApplied = "1";
-                  el.src = selectedSvgFallback;
-                }
-              }}
-            />
-          )}
-          <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-            <div>
-              <span className="badge text-bg-primary me-2">{selectedCity.category}</span>
-              <span className="badge text-bg-warning">★ {selectedCity.rating.toFixed(1)}</span>
-              <h5 className="fw-bold mt-2 mb-0">{selectedCity.name}</h5>
-              <small className="text-secondary">
-                {selectedCity.state ? `${selectedCity.city}, ${selectedCity.state}` : selectedCity.region}
-              </small>
+          <div className="flex-grow-1 min-w-0">
+            <div className="fw-bold small text-truncate">
+              {selectedCity.name || selectedCity.city}
             </div>
-            <div className="text-md-end">
-              <div className="small fw-semibold">Latitude: {selectedCity.lat.toFixed(4)}° N</div>
-              <div className="small fw-semibold">Longitude: {selectedCity.lng.toFixed(4)}° E</div>
-            </div>
+            <small className="text-secondary d-block text-truncate">
+              {selectedCity.state || selectedCity.region || "India"}
+            </small>
           </div>
-          <p className="small mb-2">{selectedCity.description || selectedCity.tagline}</p>
-          {selectedCity.bestTime && (
-            <div className="small text-primary fw-semibold mb-2">🕒 {selectedCity.bestTime}</div>
-          )}
-          {selectedCity.commuteHack && (
-            <div className="small text-secondary mb-2">
-              <strong>Local Commute Tip:</strong> {selectedCity.commuteHack}
-            </div>
-          )}
-          <div className="d-flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-primary"
-              onClick={() => onAddToItinerary(selectedCity)}
-            >
-              + Add {selectedCity.name} to Trip
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="small fw-semibold text-secondary mb-2">
-        Filtered Spots Preview ({filteredPlaces.length})
-      </div>
-
-      {filteredPlaces.length === 0 ? (
-        <div className="alert alert-light border text-center small mb-0">
-          No matching landmarks for current search or visit budget filters.
-        </div>
-      ) : (
-        <div className="row g-2 gt-coord-grid" data-testid="coordinates-list">
-          {filteredPlaces.slice(0, 12).map((place) => {
-            const isSelected = selectedCity?.id === place.id;
-            const placeOsmUrl = `https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lng}#map=12/${place.lat}/${place.lng}`;
-
-            return (
-              <div key={place.id} className="col-12 col-sm-6">
-                <div
-                  className={`p-2 px-3 rounded border h-100 d-flex flex-column justify-content-between ${
-                    isSelected ? "border-primary bg-primary bg-opacity-10" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="d-flex justify-content-between align-items-center gap-1">
-                      <strong className="text-truncate">{place.name}</strong>
-                      <span className="badge text-bg-warning">★ {place.rating.toFixed(1)}</span>
-                    </div>
-                    <small className="text-secondary d-block text-truncate">
-                      {place.city}, {place.state || place.region}
-                    </small>
-                    <small className="text-secondary d-block">
-                      {place.lat.toFixed(2)}°N, {place.lng.toFixed(2)}°E
-                    </small>
-                  </div>
-
-                  <div className="d-flex flex-wrap gap-1 mt-2">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-primary py-0 px-2"
-                      onClick={() => onSelectCity(place)}
-                    >
-                      Inspect
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-secondary py-0 px-2"
-                      onClick={() => onAddToItinerary(place)}
-                    >
-                      + Trip
-                    </button>
-                    <a
-                      href={placeOsmUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-sm btn-link py-0 px-1 text-decoration-none ms-auto"
-                    >
-                      OSM ↗
-                    </a>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-primary flex-shrink-0"
+            onClick={() => onAddToItinerary(selectedCity)}
+          >
+            + Add to Trip
+          </button>
         </div>
       )}
     </div>
